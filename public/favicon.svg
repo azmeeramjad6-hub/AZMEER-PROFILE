@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#141416" />
+      <stop offset="100%" stop-color="#050505" />
+    </linearGradient>
+    <linearGradient id="silverGrad" x1="12" y1="14" x2="36" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="50%" stop-color="#C0C0C0" />
+      <stop offset="100%" stop-color="#71717A" />
+    </linearGradient>
+    <linearGradient id="crimsonGrad" x1="28" y1="14" x2="54" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF2A40" />
+      <stop offset="55%" stop-color="#E50920" />
+      <stop offset="100%" stop-color="#8B0000" />
+    </linearGradient>
+  </defs>
+  <polygon points="10,2 54,2 62,10 62,54 54,62 10,62 2,54 2,10" fill="url(#bgGrad)" stroke="#E50920" stroke-width="2" />
+  <path d="M12 48L24.5 16H31.5L26 32H34L31 39H23.2L19.5 48H12Z" fill="url(#silverGrad)" />
+  <path d="M29 16H36.5L41.5 34.5L49 16H55.5L43.5 48H37L29 16Z" fill="url(#crimsonGrad)" />
+</svg>
