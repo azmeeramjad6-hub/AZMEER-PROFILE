@@ -11,6 +11,11 @@ import {
   Info,
 } from 'lucide-react';
 import { CONTACT_EMAIL } from '../data/portfolioData';
+import {
+  inspectInputPayload,
+  checkSubmissionRateLimit,
+  recordSubmissionAttempt,
+} from '../utils/securityFirewall';
 
 interface FormErrors {
   name?: string;
@@ -27,6 +32,14 @@ type SubmitStatus =
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const FORM_ENDPOINT = `https://formsubmit.co/ajax/${CONTACT_EMAIL}`;
 const COOLDOWN_SECONDS = 15;
+const RATE_LIMIT_KEY = 'azmeer_vertex_contact_rl';
+
+function stripControlChars(value: string, preserveNewlines = false): string {
+  const pattern = preserveNewlines
+    ? /[\u0000-\u0009\u000B-\u001F\u007F]/g
+    : /[\u0000-\u001F\u007F]/g;
+  return value.replace(pattern, '').trim();
+}
 
 export function ContactSection() {
   const [name, setName] = useState('');
@@ -55,18 +68,30 @@ export function ContactSection() {
 
   const validate = (): FormErrors => {
     const nextErrors: FormErrors = {};
-    const trimmedName = name.trim();
-    const trimmedEmail = email.trim();
-    const trimmedMessage = message.trim();
+    const trimmedName = stripControlChars(name);
+    const trimmedEmail = stripControlChars(email);
+    const trimmedMessage = stripControlChars(message, true);
 
     if (trimmedName.length < 2) {
       nextErrors.name = 'Please enter your name (at least 2 characters).';
     } else if (trimmedName.length > 120) {
       nextErrors.name = 'Name must be 120 characters or fewer.';
+    } else {
+      const nameCheck = inspectInputPayload(trimmedName);
+      if (!nameCheck.allowed) {
+        nextErrors.name = nameCheck.reason;
+      }
     }
 
     if (!EMAIL_REGEX.test(trimmedEmail)) {
       nextErrors.email = 'Please enter a valid email address.';
+    } else if (trimmedEmail.length > 160) {
+      nextErrors.email = 'Email must be 160 characters or fewer.';
+    } else {
+      const emailCheck = inspectInputPayload(trimmedEmail);
+      if (!emailCheck.allowed) {
+        nextErrors.email = emailCheck.reason;
+      }
     }
 
     if (trimmedMessage.length < 10) {
@@ -74,6 +99,11 @@ export function ContactSection() {
         'Please describe your project or message (at least 10 characters).';
     } else if (trimmedMessage.length > 5000) {
       nextErrors.message = 'Message must be 5,000 characters or fewer.';
+    } else {
+      const msgCheck = inspectInputPayload(trimmedMessage);
+      if (!msgCheck.allowed) {
+        nextErrors.message = msgCheck.reason;
+      }
     }
 
     return nextErrors;
@@ -122,18 +152,34 @@ export function ContactSection() {
       return;
     }
 
+    const rateCheck = checkSubmissionRateLimit(RATE_LIMIT_KEY, 3, 10 * 60 * 1000);
+    if (!rateCheck.allowed) {
+      setStatus({
+        type: 'error',
+        text: `Too many requests in a short time. Please wait ${Math.ceil(
+          rateCheck.retryAfterSeconds / 60
+        )} minute(s) before trying again, or use Open Gmail.`,
+      });
+      return;
+    }
+
     const payload = {
-      name: name.trim(),
-      email: email.trim(),
-      message: message.trim(),
+      name: stripControlChars(name).slice(0, 120),
+      email: stripControlChars(email).slice(0, 160),
+      message: stripControlChars(message, true).slice(0, 5000),
     };
     setLastPayload(payload);
     setIsSubmitting(true);
     setStatus({ type: 'idle' });
+    recordSubmissionAttempt(RATE_LIMIT_KEY, 10 * 60 * 1000);
+
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 12000);
 
     try {
       const response = await fetch(FORM_ENDPOINT, {
         method: 'POST',
+        signal: controller.signal,
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json',
@@ -172,8 +218,11 @@ export function ContactSection() {
         return;
       }
 
-      const serverMessage = (data?.message ?? '').trim();
-      const needsActivation = /activat|confirm|verify/i.test(serverMessage);
+      const rawServerMessage =
+        data && typeof data.message === 'string'
+          ? stripControlChars(data.message).slice(0, 240)
+          : '';
+      const needsActivation = /activat|confirm|verify/i.test(rawServerMessage);
 
       if (needsActivation) {
         setStatus({
@@ -186,7 +235,7 @@ export function ContactSection() {
       setStatus({
         type: 'error',
         text:
-          serverMessage ||
+          rawServerMessage ||
           'Could not send the message automatically right now. You can send it directly using Gmail or copy the message below.',
       });
     } catch {
@@ -195,6 +244,7 @@ export function ContactSection() {
         text: 'Network error while connecting to the mail service. Please check your connection or use the Direct Gmail button below.',
       });
     } finally {
+      window.clearTimeout(timeoutId);
       setIsSubmitting(false);
     }
   };
@@ -455,7 +505,7 @@ export function ContactSection() {
                 )}
               </div>
 
-              {/* Submit Button */}
+              {/* Submit Button & Privacy Notice */}
               <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
                 <button
                   type="submit"
@@ -479,6 +529,9 @@ export function ContactSection() {
                     </>
                   )}
                 </button>
+                <p className="text-xs text-zinc-400">
+                  Sent directly to reply to your inquiry. Not stored in any site database.
+                </p>
               </div>
 
               {/* Success State */}

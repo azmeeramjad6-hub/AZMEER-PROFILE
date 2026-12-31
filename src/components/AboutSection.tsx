@@ -1,4 +1,4 @@
-import { motion } from 'motion/react';
+import { m } from 'motion/react';
 import { ArrowRight, Compass, Layers, Sparkles } from 'lucide-react';
 import { AvLogo } from './AvLogo';
 
@@ -34,7 +34,7 @@ export function AboutSection({ onExploreSkills }: AboutSectionProps) {
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           {/* LEFT: Chamfered AV Brand Emblem Showcase (matching reference bottom-left) */}
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: 16 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.25 }}
@@ -64,10 +64,10 @@ export function AboutSection({ onExploreSkills }: AboutSectionProps) {
                 </div>
               </div>
             </div>
-          </motion.div>
+          </m.div>
 
           {/* RIGHT: About Me Narrative */}
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: 16 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.25 }}
@@ -92,6 +92,12 @@ export function AboutSection({ onExploreSkills }: AboutSectionProps) {
               I am Azmeer, an aspiring AI &amp; Software Developer passionate
               about technology, programming and building innovative digital
               solutions.
+            </p>
+            <p className="text-sm sm:text-base text-zinc-400 max-w-3xl">
+              Publishing projects and technical work online as{' '}
+              <span className="text-zinc-200 font-medium">Azmeer Vertex</span>{' '}
+              and <span className="text-zinc-200 font-medium">Azmeer AI</span>{' '}
+              (<span className="font-mono text-[#ff5c6c]">#AzmeerAI</span>).
             </p>
 
             {/* Honest Engineering Pillars — zero fabricated credentials */}
@@ -125,7 +131,7 @@ export function AboutSection({ onExploreSkills }: AboutSectionProps) {
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
-          </motion.div>
+          </m.div>
         </div>
       </div>
     </section>

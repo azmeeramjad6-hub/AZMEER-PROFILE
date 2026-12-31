@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { motion } from 'motion/react';
+import { m } from 'motion/react';
 import {
   Terminal,
   Braces,
@@ -17,6 +17,7 @@ import {
   type LearningStage,
   type SkillItem,
 } from '../data/portfolioData';
+import { inspectInputPayload } from '../utils/securityFirewall';
 
 const STORAGE_KEY = 'azmeer_vertex_skills_v1';
 
@@ -36,15 +37,42 @@ const LEARNING_STAGES: LearningStage[] = [
   'Building Projects',
 ];
 
+function sanitizeSkillField(value: unknown, fallback: string, maxLen: number): string {
+  if (typeof value !== 'string') return fallback;
+  const cleaned = value.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+  return cleaned ? cleaned.slice(0, maxLen) : fallback;
+}
+
+function sanitizeStoredSkills(raw: unknown): SkillItem[] {
+  if (!Array.isArray(raw) || raw.length !== INITIAL_SKILLS.length) {
+    return INITIAL_SKILLS;
+  }
+
+  return INITIAL_SKILLS.map((template, idx) => {
+    const candidate = raw[idx] as Partial<SkillItem> | null;
+    if (!candidate || typeof candidate !== 'object' || candidate.id !== template.id) {
+      return template;
+    }
+
+    const stage = LEARNING_STAGES.includes(candidate.stage as LearningStage)
+      ? (candidate.stage as LearningStage)
+      : template.stage;
+
+    return {
+      ...template,
+      stage,
+      focus: sanitizeSkillField(candidate.focus, template.focus, 180),
+      notes: sanitizeSkillField(candidate.notes, template.notes, 500),
+    };
+  });
+}
+
 export function SkillsSection() {
   const [skills, setSkills] = useState<SkillItem[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
-        const parsed = JSON.parse(saved) as SkillItem[];
-        if (Array.isArray(parsed) && parsed.length === INITIAL_SKILLS.length) {
-          return parsed;
-        }
+        return sanitizeStoredSkills(JSON.parse(saved));
       }
     } catch {
       // Fallback to initial skills
@@ -54,6 +82,7 @@ export function SkillsSection() {
 
   const [selectedId, setSelectedId] = useState<string>(INITIAL_SKILLS[0].id);
   const [isEditing, setIsEditing] = useState(false);
+  const [editError, setEditError] = useState('');
   const [draftStage, setDraftStage] = useState<LearningStage>(INITIAL_SKILLS[0].stage);
   const [draftFocus, setDraftFocus] = useState(INITIAL_SKILLS[0].focus);
   const [draftNotes, setDraftNotes] = useState(INITIAL_SKILLS[0].notes);
@@ -74,22 +103,39 @@ export function SkillsSection() {
     setDraftStage(skill.stage);
     setDraftFocus(skill.focus);
     setDraftNotes(skill.notes);
+    setEditError('');
     setIsEditing(false);
   };
 
   const handleSaveEdit = () => {
+    const safeStage = LEARNING_STAGES.includes(draftStage)
+      ? draftStage
+      : selectedSkill.stage;
+
+    const focusCheck = inspectInputPayload(draftFocus);
+    const notesCheck = inspectInputPayload(draftNotes);
+    if (!focusCheck.allowed || !notesCheck.allowed) {
+      setEditError(
+        focusCheck.reason ??
+          notesCheck.reason ??
+          'Unsafe characters are not allowed.'
+      );
+      return;
+    }
+
     setSkills((prev) =>
       prev.map((item) =>
         item.id === selectedSkill.id
           ? {
               ...item,
-              stage: draftStage,
-              focus: draftFocus.trim() || item.focus,
-              notes: draftNotes.trim() || item.notes,
+              stage: safeStage,
+              focus: sanitizeSkillField(draftFocus, item.focus, 180),
+              notes: sanitizeSkillField(draftNotes, item.notes, 500),
             }
           : item
       )
     );
+    setEditError('');
     setIsEditing(false);
   };
 
@@ -100,6 +146,7 @@ export function SkillsSection() {
     setDraftStage(matched.stage);
     setDraftFocus(matched.focus);
     setDraftNotes(matched.notes);
+    setEditError('');
     setIsEditing(false);
   };
 
@@ -152,7 +199,7 @@ export function SkillsSection() {
               const isSelected = skill.id === selectedSkill.id;
 
               return (
-                <motion.button
+                <m.button
                   key={skill.id}
                   type="button"
                   onClick={() => handleSelectSkill(skill)}
@@ -188,7 +235,7 @@ export function SkillsSection() {
                       <p className="text-xs text-zinc-400">{skill.stage}</p>
                     </div>
                   </div>
-                </motion.button>
+                </m.button>
               );
             })}
           </div>
@@ -216,6 +263,7 @@ export function SkillsSection() {
                     setDraftStage(selectedSkill.stage);
                     setDraftFocus(selectedSkill.focus);
                     setDraftNotes(selectedSkill.notes);
+                    setEditError('');
                     setIsEditing(true);
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-white/[0.06] border border-white/15 rounded-md hover:border-[#E50920]/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
@@ -288,8 +336,12 @@ export function SkillsSection() {
                   <input
                     id="skill-focus-input"
                     type="text"
+                    maxLength={180}
                     value={draftFocus}
-                    onChange={(e) => setDraftFocus(e.target.value)}
+                    onChange={(e) => {
+                      setEditError('');
+                      setDraftFocus(e.target.value);
+                    }}
                     className="w-full px-3 py-2 text-sm text-white bg-[#050505] border border-white/15 rounded-md focus:border-[#E50920] focus:outline-none"
                   />
                 </div>
@@ -304,16 +356,29 @@ export function SkillsSection() {
                   <textarea
                     id="skill-notes-input"
                     rows={3}
+                    maxLength={500}
                     value={draftNotes}
-                    onChange={(e) => setDraftNotes(e.target.value)}
+                    onChange={(e) => {
+                      setEditError('');
+                      setDraftNotes(e.target.value);
+                    }}
                     className="w-full px-3 py-2 text-sm text-white bg-[#050505] border border-white/15 rounded-md focus:border-[#E50920] focus:outline-none resize-none"
                   />
                 </div>
 
+                {editError && (
+                  <p role="alert" className="text-xs text-[#ff5c6c]">
+                    {editError}
+                  </p>
+                )}
+
                 <div className="flex items-center justify-end gap-2">
                   <button
                     type="button"
-                    onClick={() => setIsEditing(false)}
+                    onClick={() => {
+                      setEditError('');
+                      setIsEditing(false);
+                    }}
                     className="px-3 py-1.5 text-xs text-zinc-300 hover:text-white cursor-pointer"
                   >
                     Cancel

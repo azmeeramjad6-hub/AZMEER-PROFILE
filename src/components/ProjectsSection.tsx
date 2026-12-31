@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { motion } from 'motion/react';
+import { m } from 'motion/react';
 import {
   ExternalLink,
   Code2,
@@ -10,6 +10,10 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { INITIAL_PROJECTS, type ProjectItem } from '../data/portfolioData';
+import {
+  inspectInputPayload,
+  isValidHttpUrl,
+} from '../utils/securityFirewall';
 
 const STORAGE_KEY = 'azmeer_vertex_projects_v5';
 const CATEGORIES: Array<'All' | 'AI' | 'Web' | 'Database'> = [
@@ -19,14 +23,54 @@ const CATEGORIES: Array<'All' | 'AI' | 'Web' | 'Database'> = [
   'Database',
 ];
 
-function isValidHttpUrl(value: string): boolean {
-  if (!value.trim()) return false;
-  try {
-    const parsed = new URL(value.trim());
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-  } catch {
-    return false;
+function sanitizePlainText(value: unknown, fallback: string, maxLen: number): string {
+  if (typeof value !== 'string') return fallback;
+  const cleaned = value.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+  return cleaned ? cleaned.slice(0, maxLen) : fallback;
+}
+
+function sanitizeStoredProjects(raw: unknown): ProjectItem[] {
+  if (!Array.isArray(raw) || raw.length !== INITIAL_PROJECTS.length) {
+    return INITIAL_PROJECTS;
   }
+
+  return INITIAL_PROJECTS.map((template, idx) => {
+    const candidate = raw[idx] as Partial<ProjectItem> | null;
+    if (!candidate || typeof candidate !== 'object' || candidate.id !== template.id) {
+      return template;
+    }
+
+    const techList = Array.isArray(candidate.technologies)
+      ? candidate.technologies
+          .filter((item): item is string => typeof item === 'string')
+          .map((item) => sanitizePlainText(item, '', 40))
+          .filter(Boolean)
+          .slice(0, 8)
+      : template.technologies;
+
+    const safeLiveUrl =
+      typeof candidate.liveDemoUrl === 'string' && isValidHttpUrl(candidate.liveDemoUrl)
+        ? candidate.liveDemoUrl.trim().slice(0, 300)
+        : '';
+
+    const safeSourceUrl =
+      typeof candidate.sourceCodeUrl === 'string' && isValidHttpUrl(candidate.sourceCodeUrl)
+        ? candidate.sourceCodeUrl.trim().slice(0, 300)
+        : '';
+
+    return {
+      ...template,
+      title: sanitizePlainText(candidate.title, template.title, 100),
+      description: sanitizePlainText(candidate.description, template.description, 600),
+      technologies: techList.length > 0 ? techList : template.technologies,
+      liveDemoUrl: safeLiveUrl,
+      sourceCodeUrl: safeSourceUrl,
+      isPlaceholder:
+        typeof candidate.isPlaceholder === 'boolean'
+          ? candidate.isPlaceholder
+          : template.isPlaceholder,
+    };
+  });
 }
 
 export function ProjectsSection() {
@@ -34,10 +78,7 @@ export function ProjectsSection() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
-        const parsed = JSON.parse(saved) as ProjectItem[];
-        if (Array.isArray(parsed) && parsed.length === INITIAL_PROJECTS.length) {
-          return parsed;
-        }
+        return sanitizeStoredProjects(JSON.parse(saved));
       }
     } catch {
       // Fallback to initial placeholders
@@ -49,6 +90,7 @@ export function ProjectsSection() {
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [editingProject, setEditingProject] = useState<ProjectItem | null>(null);
   const [modalNotice, setModalNotice] = useState<string>('');
+  const [urlError, setUrlError] = useState<string>('');
   const [formState, setFormState] = useState({
     title: '',
     description: '',
@@ -86,6 +128,7 @@ export function ProjectsSection() {
   const openEditor = (project: ProjectItem, notice = '') => {
     setEditingProject(project);
     setModalNotice(notice);
+    setUrlError('');
     setFormState({
       title: project.title,
       description: project.description,
@@ -100,21 +143,49 @@ export function ProjectsSection() {
     e.preventDefault();
     if (!editingProject) return;
 
+    const trimmedLiveUrl = formState.liveDemoUrl.trim();
+    const trimmedSourceUrl = formState.sourceCodeUrl.trim();
+
+    if (trimmedLiveUrl && !isValidHttpUrl(trimmedLiveUrl)) {
+      setUrlError('Live Demo URL must start with https:// or http://.');
+      return;
+    }
+    if (trimmedSourceUrl && !isValidHttpUrl(trimmedSourceUrl)) {
+      setUrlError('Source Code URL must start with https:// or http://.');
+      return;
+    }
+
+    const titleCheck = inspectInputPayload(formState.title);
+    const descCheck = inspectInputPayload(formState.description);
+    if (!titleCheck.allowed || !descCheck.allowed) {
+      setUrlError(
+        titleCheck.reason ??
+          descCheck.reason ??
+          'Unsafe characters are not allowed.'
+      );
+      return;
+    }
+
     const techList = formState.technologies
       .split(',')
-      .map((t) => t.trim())
-      .filter(Boolean);
+      .map((t) => sanitizePlainText(t, '', 40))
+      .filter(Boolean)
+      .slice(0, 8);
 
     setProjects((prev) =>
       prev.map((item) =>
         item.id === editingProject.id
           ? {
               ...item,
-              title: formState.title.trim() || item.title,
-              description: formState.description.trim() || item.description,
+              title: sanitizePlainText(formState.title, item.title, 100),
+              description: sanitizePlainText(
+                formState.description,
+                item.description,
+                600
+              ),
               technologies: techList.length > 0 ? techList : item.technologies,
-              liveDemoUrl: formState.liveDemoUrl.trim(),
-              sourceCodeUrl: formState.sourceCodeUrl.trim(),
+              liveDemoUrl: trimmedLiveUrl.slice(0, 300),
+              sourceCodeUrl: trimmedSourceUrl.slice(0, 300),
               isPlaceholder: formState.isPlaceholder,
             }
           : item
@@ -122,6 +193,7 @@ export function ProjectsSection() {
     );
     setEditingProject(null);
     setModalNotice('');
+    setUrlError('');
   };
 
   const handleResetAll = () => {
@@ -200,7 +272,7 @@ export function ProjectsSection() {
             const imageFailed = failedImages[project.id];
 
             return (
-              <motion.article
+              <m.article
                 key={project.id}
                 initial={{ opacity: 0, y: 16 }}
                 whileInView={{ opacity: 1, y: 0 }}
@@ -218,6 +290,10 @@ export function ProjectsSection() {
                     <img
                       src={project.image}
                       alt={project.imageAlt}
+                      width={1200}
+                      height={896}
+                      loading="lazy"
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       onError={() =>
                         setFailedImages((prev) => ({
@@ -350,7 +426,7 @@ export function ProjectsSection() {
                       ))}
                   </div>
                 </div>
-              </motion.article>
+              </m.article>
             );
           })}
         </div>
@@ -410,6 +486,7 @@ export function ProjectsSection() {
                 <input
                   id="proj-title"
                   type="text"
+                  maxLength={100}
                   required
                   value={formState.title}
                   onChange={(e) =>
@@ -429,6 +506,7 @@ export function ProjectsSection() {
                 <textarea
                   id="proj-desc"
                   rows={3}
+                  maxLength={600}
                   required
                   value={formState.description}
                   onChange={(e) =>
@@ -448,6 +526,7 @@ export function ProjectsSection() {
                 <input
                   id="proj-tech"
                   type="text"
+                  maxLength={200}
                   value={formState.technologies}
                   onChange={(e) =>
                     setFormState((s) => ({
@@ -470,14 +549,16 @@ export function ProjectsSection() {
                   <input
                     id="proj-demo"
                     type="url"
+                    maxLength={300}
                     placeholder="https://..."
                     value={formState.liveDemoUrl}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      setUrlError('');
                       setFormState((s) => ({
                         ...s,
                         liveDemoUrl: e.target.value,
-                      }))
-                    }
+                      }));
+                    }}
                     className="w-full px-3.5 py-2 text-sm text-white bg-[#050505] border border-white/15 rounded-md focus:border-[#E50920] focus:outline-none"
                   />
                 </div>
@@ -491,18 +572,26 @@ export function ProjectsSection() {
                   <input
                     id="proj-code"
                     type="url"
+                    maxLength={300}
                     placeholder="https://github.com/..."
                     value={formState.sourceCodeUrl}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      setUrlError('');
                       setFormState((s) => ({
                         ...s,
                         sourceCodeUrl: e.target.value,
-                      }))
-                    }
+                      }));
+                    }}
                     className="w-full px-3.5 py-2 text-sm text-white bg-[#050505] border border-white/15 rounded-md focus:border-[#E50920] focus:outline-none"
                   />
                 </div>
               </div>
+
+              {urlError && (
+                <p role="alert" className="text-xs text-[#ff5c6c]">
+                  {urlError}
+                </p>
+              )}
 
               <label className="flex items-center gap-2.5 text-xs text-zinc-300 cursor-pointer">
                 <input

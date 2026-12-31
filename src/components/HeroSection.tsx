@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { motion } from 'motion/react';
+import { m } from 'motion/react';
 import { Rocket, Code2, ArrowDown, Laptop } from 'lucide-react';
 
 interface HeroSectionProps {
@@ -37,7 +37,7 @@ export function HeroSection({ onExploreWork, onLearnMore }: HeroSectionProps) {
       <div className="relative z-10 mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-10 lg:gap-6">
           {/* LEFT COLUMN: Identity, Typography, CTAs */}
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
@@ -123,10 +123,10 @@ export function HeroSection({ onExploreWork, onLearnMore }: HeroSectionProps) {
                 <span>Learn More</span>
               </button>
             </div>
-          </motion.div>
+          </m.div>
 
           {/* RIGHT COLUMN: Photorealistic Crimson Laptop + Vertical Slogan */}
-          <motion.div
+          <m.div
             initial={{ opacity: 0, scale: 0.97 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.55, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
@@ -144,6 +144,10 @@ export function HeroSection({ onExploreWork, onLearnMore }: HeroSectionProps) {
                   <img
                     src={HERO_LAPTOP_SRC}
                     alt="Futuristic matte-black developer laptop illuminated with crimson red neon lighting and an AV monogram on the screen"
+                    width={1376}
+                    height={768}
+                    decoding="async"
+                    fetchPriority="high"
                     referrerPolicy="no-referrer"
                     onError={() => setImgError(true)}
                     className="w-full h-auto aspect-video object-cover object-center brightness-105 contrast-105"
@@ -184,7 +188,7 @@ export function HeroSection({ onExploreWork, onLearnMore }: HeroSectionProps) {
                 <div className="w-[3px] h-24 rounded-full bg-gradient-to-b from-[#E50920] via-[#E50920] to-[#8B0000] shadow-[0_0_14px_rgba(229,9,32,0.8)]" />
               </div>
             </div>
-          </motion.div>
+          </m.div>
         </div>
 
         {/* Mobile/XS Vertical Slogan Compact Row */}

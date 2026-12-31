@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { motion } from 'motion/react';
+import { m } from 'motion/react';
 import {
   Bot,
   Cpu,
@@ -98,7 +98,7 @@ export function AiDevSection() {
           </div>
 
           {/* Right: Futuristic Hardware & AI Visual + Active Focus Breakdown */}
-          <motion.div
+          <m.div
             key={activePillar.id}
             initial={{ opacity: 0.7 }}
             animate={{ opacity: 1 }}
@@ -110,6 +110,10 @@ export function AiDevSection() {
                 <img
                   src={AI_VISUAL_SRC}
                   alt="Futuristic dark computing architecture illuminated by crimson fiber-optic circuit pathways"
+                  width={1376}
+                  height={768}
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   onError={() => setImgError(true)}
                   className="w-full h-full object-cover"
@@ -159,7 +163,7 @@ export function AiDevSection() {
                 </ul>
               </div>
             </div>
-          </motion.div>
+          </m.div>
         </div>
       </div>
     </section>

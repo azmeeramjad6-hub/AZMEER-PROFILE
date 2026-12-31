@@ -69,7 +69,7 @@ export function Footer({ onNavigate }: FooterProps) {
           <p>
             &copy; {currentYear} AZMEER VERTEX. All rights reserved.
           </p>
-          <p>AI &amp; Software Developer Portfolio</p>
+          <p>Azmeer AI · AI &amp; Software Developer Portfolio</p>
         </div>
       </div>
     </footer>
